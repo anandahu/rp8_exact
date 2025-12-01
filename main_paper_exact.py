@@ -42,6 +42,9 @@ PAPER_HYPERPARAMS = {
     
     # Environment
     'USE_WSN_DATA': True,        # Use WSN-DS for initialization
+    
+    # Ablation settings
+    'REWARD_MODES': ['balanced', 'gaussian'],
 }
 
 
@@ -66,17 +69,23 @@ class PaperExactTrainer:
     Trainer following RP8 paper's exact methodology.
     """
     
-    def __init__(self, config, seed=100):
+    def __init__(self, config, seed=100, reward_mode='balanced'):
         self.config = config
         self.seed = seed
-        self.output_dir = Path(f'results/seed_{seed}')
+        self.reward_mode = reward_mode
+        
+        # Output directory: results/mode/seed
+        self.output_dir = Path(f'results/{reward_mode}/seed_{seed}')
         self.output_dir.mkdir(parents=True, exist_ok=True)
         
         # Set seeds
         set_seeds(seed)
         
-        # Initialize environment (paper-exact)
-        self.env = WMNEnvironmentPaper(use_wsn_data=config['USE_WSN_DATA'])
+        # Initialize environment (paper-exact) with specific reward mode
+        self.env = WMNEnvironmentPaper(
+            use_wsn_data=config['USE_WSN_DATA'],
+            reward_mode=reward_mode
+        )
         
         # Initialize MARL agent with paper's learning rates
         self.agent = SelfCoordinatedMADDPG(
@@ -107,7 +116,7 @@ class PaperExactTrainer:
         Paper: 2000 episodes × 200 steps
         """
         print(f"\n{'='*70}")
-        print(f" TRAINING WITH SEED {self.seed} (Paper-Exact Methodology)")
+        print(f" TRAINING | Mode: {self.reward_mode} | Seed: {self.seed}")
         print(f"{'='*70}")
         print(f"Episodes: {self.config['N_EPISODES']}")
         print(f"Steps per episode: {self.config['T_MAX_STEPS']}")
@@ -135,7 +144,7 @@ class PaperExactTrainer:
                 next_states, reward, done, info = self.env.step(actions)
                 
                 # Store transition
-                self.agent.buffer.push(states, actions, reward, next_states)
+                self.agent.buffer.push(states, actions, reward, next_states, done)
                 
                 # Learning (after warm-up)
                 if global_step > self.config['TRAINING_START_STEP']:
@@ -181,7 +190,7 @@ class PaperExactTrainer:
                       f"Agg: {aggregative:6.2f}")
         
         print(f"\n{'='*70}")
-        print(f" TRAINING COMPLETE (Seed {self.seed})")
+        print(f" TRAINING COMPLETE (Mode: {self.reward_mode}, Seed: {self.seed})")
         print(f"{'='*70}")
         print(f"Final avg reward (last 100): {np.mean(self.metrics['train_rewards'][-100:]):.2f}")
         print(f"Total refreshes: {self.refresh_count}")
@@ -196,7 +205,7 @@ class PaperExactTrainer:
         Deterministic evaluation.
         """
         print(f"\n{'='*70}")
-        print(f" TESTING PHASE (Seed {self.seed})")
+        print(f" TESTING PHASE (Mode: {self.reward_mode}, Seed: {self.seed})")
         print(f"{'='*70}\n")
         
         # Set actors to eval mode
@@ -251,7 +260,7 @@ class PaperExactTrainer:
         self.metrics['test_aggregative'] = test_aggregatives
         
         print(f"\n{'='*70}")
-        print(f" TEST RESULTS (Seed {self.seed})")
+        print(f" TEST RESULTS (Mode: {self.reward_mode}, Seed: {self.seed})")
         print(f"{'='*70}")
         print(f"Avg test reward: {np.mean(test_rewards):.2f} ± {np.std(test_rewards):.2f}")
         print(f"Avg aggregative indicator: {np.mean(test_aggregatives):.2f} ± {np.std(test_aggregatives):.2f}")
@@ -268,6 +277,7 @@ class PaperExactTrainer:
             'actors': [actor.state_dict() for actor in self.agent.actors],
             'critics': [critic.state_dict() for critic in self.agent.critics],
             'seed': self.seed,
+            'reward_mode': self.reward_mode,
         }, model_path)
         print(f"Model saved to: {model_path}")
     
@@ -316,7 +326,7 @@ class PaperExactTrainer:
                   s=10, alpha=0.3, color='gray')
         ax.set_xlabel('Episode')
         ax.set_ylabel('Reward')
-        ax.set_title(f'(a) Training Reward (Seed {self.seed})')
+        ax.set_title(f'(a) Training Reward (Mode: {self.reward_mode})')
         ax.grid(alpha=0.3)
         ax.legend()
         
@@ -326,7 +336,7 @@ class PaperExactTrainer:
                 label='Aggregative Indicator', linewidth=2, color='red')
         ax.set_xlabel('Episode')
         ax.set_ylabel('Power + Delay (Aggregative)')
-        ax.set_title(f'(b) Training Aggregative Indicator (Seed {self.seed})')
+        ax.set_title(f'(b) Training Aggregative (Mode: {self.reward_mode})')
         ax.grid(alpha=0.3)
         ax.legend()
         
@@ -338,7 +348,7 @@ class PaperExactTrainer:
                     label='Test Reward', linewidth=2, color='green')
             ax.set_xlabel('Test Episode')
             ax.set_ylabel('Reward')
-            ax.set_title(f'(c) Test Reward (Seed {self.seed})')
+            ax.set_title(f'(c) Test Reward (Mode: {self.reward_mode})')
             ax.grid(alpha=0.3)
             ax.legend()
         
@@ -349,7 +359,7 @@ class PaperExactTrainer:
                     label='Test Aggregative', linewidth=2, color='orange')
             ax.set_xlabel('Test Episode')
             ax.set_ylabel('Power + Delay (Aggregative)')
-            ax.set_title(f'(d) Test Aggregative Indicator (Seed {self.seed})')
+            ax.set_title(f'(d) Test Aggregative (Mode: {self.reward_mode})')
             ax.grid(alpha=0.3)
             ax.legend()
         
@@ -372,58 +382,72 @@ def main():
     print(f"Random seeds: {PAPER_HYPERPARAMS['RANDOM_SEEDS']}")
     print(f"Episodes: {PAPER_HYPERPARAMS['N_EPISODES']}")
     print(f"Steps: {PAPER_HYPERPARAMS['T_MAX_STEPS']}")
+    print(f"Reward Modes: {PAPER_HYPERPARAMS['REWARD_MODES']}")
     print("="*70 + "\n")
     
     all_results = []
     
-    # Run with all 3 seeds (Paper: [100, 200, 300])
-    for seed in PAPER_HYPERPARAMS['RANDOM_SEEDS']:
-        print(f"\n{'#'*70}")
-        print(f"# EXPERIMENT WITH SEED {seed}")
-        print(f"{'#'*70}\n")
+    # Iterate over reward modes
+    for mode in PAPER_HYPERPARAMS['REWARD_MODES']:
+        print(f"\n{'*'*70}")
+        print(f" STARTING EXPERIMENTS FOR MODE: {mode}")
+        print(f"{'*'*70}\n")
         
-        trainer = PaperExactTrainer(PAPER_HYPERPARAMS, seed=seed)
-        
-        # Training phase
-        trainer.train()
-        
-        # Testing phase
-        trainer.test(n_episodes=200)
-        
-        # Save results
-        trainer.save_metrics()
-        trainer.plot_results()
-        
-        # Collect summary
-        all_results.append({
-            'seed': seed,
-            'final_train_reward': np.mean(trainer.metrics['train_rewards'][-100:]),
-            'avg_test_reward': np.mean(trainer.metrics['test_rewards']),
-            'avg_test_aggregative': np.mean(trainer.metrics['test_aggregative']),
-        })
+        # Run with all 3 seeds (Paper: [100, 200, 300])
+        for seed in PAPER_HYPERPARAMS['RANDOM_SEEDS']:
+            print(f"\n{'#'*70}")
+            print(f"# EXPERIMENT: Mode={mode}, Seed={seed}")
+            print(f"{'#'*70}\n")
+            
+            trainer = PaperExactTrainer(PAPER_HYPERPARAMS, seed=seed, reward_mode=mode)
+            
+            # Training phase
+            trainer.train()
+            
+            # Testing phase
+            trainer.test(n_episodes=200)
+            
+            # Save results
+            trainer.save_metrics()
+            trainer.plot_results()
+            
+            # Collect summary
+            all_results.append({
+                'mode': mode,
+                'seed': seed,
+                'final_train_reward': np.mean(trainer.metrics['train_rewards'][-100:]),
+                'avg_test_reward': np.mean(trainer.metrics['test_rewards']),
+                'avg_test_aggregative': np.mean(trainer.metrics['test_aggregative']),
+            })
     
-    # Summary across all seeds
+    # Summary across all seeds and modes
     print("\n" + "="*70)
-    print(" SUMMARY ACROSS ALL SEEDS")
+    print(" SUMMARY ACROSS ALL EXPERIMENTS")
     print("="*70)
-    for result in all_results:
-        print(f"Seed {result['seed']}: "
-              f"Final Train Reward = {result['final_train_reward']:.2f}, "
-              f"Avg Test Reward = {result['avg_test_reward']:.2f}, "
-              f"Avg Test Aggregative = {result['avg_test_aggregative']:.2f}")
     
-    # Overall statistics
-    train_rewards = [r['final_train_reward'] for r in all_results]
-    test_rewards = [r['avg_test_reward'] for r in all_results]
-    test_aggregatives = [r['avg_test_aggregative'] for r in all_results]
-    
-    print(f"\nOverall Statistics:")
-    print(f"  Train Reward: {np.mean(train_rewards):.2f} ± {np.std(train_rewards):.2f}")
-    print(f"  Test Reward: {np.mean(test_rewards):.2f} ± {np.std(test_rewards):.2f}")
-    print(f"  Test Aggregative: {np.mean(test_aggregatives):.2f} ± {np.std(test_aggregatives):.2f}")
+    for mode in PAPER_HYPERPARAMS['REWARD_MODES']:
+        print(f"\n--- Mode: {mode} ---")
+        mode_results = [r for r in all_results if r['mode'] == mode]
+        
+        for result in mode_results:
+            print(f"Seed {result['seed']}: "
+                  f"Final Train Reward = {result['final_train_reward']:.2f}, "
+                  f"Avg Test Reward = {result['avg_test_reward']:.2f}, "
+                  f"Avg Test Aggregative = {result['avg_test_aggregative']:.2f}")
+        
+        # Overall statistics for this mode
+        train_rewards = [r['final_train_reward'] for r in mode_results]
+        test_rewards = [r['avg_test_reward'] for r in mode_results]
+        test_aggregatives = [r['avg_test_aggregative'] for r in mode_results]
+        
+        print(f"Average Stats for {mode}:")
+        print(f"  Train Reward: {np.mean(train_rewards):.2f} ± {np.std(train_rewards):.2f}")
+        print(f"  Test Reward: {np.mean(test_rewards):.2f} ± {np.std(test_rewards):.2f}")
+        print(f"  Test Aggregative: {np.mean(test_aggregatives):.2f} ± {np.std(test_aggregatives):.2f}")
+
     print("="*70 + "\n")
     
-    print("[OK] Paper-exact training complete!")
+    print("[OK] All experiments complete!")
     print(f"Results saved to: results/")
 
 

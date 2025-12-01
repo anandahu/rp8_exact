@@ -1,2 +1,8 @@
 venv/
 *.png
+__pycache__/
+results/
+DATASET/
+*.pyc
+paper_full_text.txt
+append_tech_doc.py

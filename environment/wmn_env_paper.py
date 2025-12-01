@@ -12,10 +12,12 @@ class WMNEnvironmentPaper:
     All parameters from Section 5.1, Table 1.
     """
     
-    def __init__(self, use_wsn_data=False):
+    def __init__(self, use_wsn_data=False, reward_mode='balanced'):
         # ============================================================
         # PAPER'S EXACT PARAMETERS (Table 1)
         # ============================================================
+        
+        self.reward_mode = reward_mode  # Store reward mode
         
         # Network configuration
         self.N = 10  # Number of nodes (excluding router)
@@ -352,9 +354,20 @@ class WMNEnvironmentPaper:
         # For reward, we want to maximize, so negate the cost
         aggregative_indicator = total_power + avg_delay
         
-        # Reward: Higher when power and delay are lower
-        # Using negative to convert minimization to maximization
-        reward = -aggregative_indicator / 100  # Scale down
+        if self.reward_mode == 'balanced':
+            # Reward: Higher when power and delay are lower
+            # Using negative to convert minimization to maximization
+            reward = -aggregative_indicator / 100  # Scale down
+            
+        elif self.reward_mode == 'gaussian':
+            # Gaussian reward: exp(-cost / scale)
+            # Peaks at 0 cost, decays smoothly
+            # Scale factor determines width (sensitivity)
+            scale = 1000.0 
+            reward = np.exp(-aggregative_indicator / scale)
+            
+        else:
+            raise ValueError(f"Unknown reward mode: {self.reward_mode}")
         
         return reward, total_power, avg_delay
 
@@ -363,7 +376,7 @@ if __name__ == '__main__':
     # Test the environment
     print("Testing Paper-Exact WMN Environment...")
     
-    env = WMNEnvironmentPaper(use_wsn_data=False)
+    env = WMNEnvironmentPaper(use_wsn_data=False, reward_mode='balanced')
     
     print(f"Network: {env.N} nodes + 1 router")
     print(f"Grid: {env.GRID_SIZE}m × {env.GRID_SIZE}m")
@@ -371,6 +384,7 @@ if __name__ == '__main__':
     print(f"Power step: {env.DELTA_S_DBM} dBm")
     print(f"State dim: {env.state_dim}")
     print(f"Action dim: {env.action_dim}")
+    print(f"Reward mode: {env.reward_mode}")
     
     # Test reset and step
     states = env.reset()
