@@ -20,7 +20,7 @@ from pathlib import Path
 
 PAPER_HYPERPARAMS = {
     # Training parameters 
-    'N_EPISODES': 2000,          # Paper: N = 2000
+    'N_EPISODES': 200,          # Paper: N = 2000
     'T_MAX_STEPS': 200,          # Paper: T = 200
     'GAMMA': 0.99,               # Paper: γ = 0.99
     'TAU': 0.01,                 # Soft update (implied, standard value)

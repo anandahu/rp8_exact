@@ -1,7 +1,7 @@
 import torch
 import torch.optim as optim
 from .actor_critic import ActorNetwork, CriticNetwork
-from utils import ReplayBuffer
+from utils import RecurrentReplayBuffer
 import torch.nn.functional as F
 import numpy as np
 
@@ -21,7 +21,6 @@ class SelfCoordinatedMADDPG:
         self.sequence_length = sequence_length
         
         # Use RecurrentReplayBuffer for LSTM training
-        from utils import RecurrentReplayBuffer
         self.buffer = RecurrentReplayBuffer(100000, sequence_length=self.sequence_length)
 
         # Running mean/std for state normalization
@@ -248,9 +247,3 @@ class SelfCoordinatedMADDPG:
             for target_param, param in zip(self.target_critics[i].parameters(), self.critics[i].parameters()):
                 target_param.data.copy_(target_param.data * (1.0 - self.tau) + param.data * self.tau)
 
-    def _soft_update_targets(self):
-        for i in range(self.N):
-            for target_param, param in zip(self.target_actors[i].parameters(), self.actors[i].parameters()):
-                target_param.data.copy_(target_param.data * (1.0 - self.tau) + param.data * self.tau)
-            for target_param, param in zip(self.target_critics[i].parameters(), self.critics[i].parameters()):
-                target_param.data.copy_(target_param.data * (1.0 - self.tau) + param.data * self.tau)
