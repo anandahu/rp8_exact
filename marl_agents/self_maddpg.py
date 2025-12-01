@@ -11,7 +11,7 @@ class SelfCoordinatedMADDPG:
     and normalized state inputs for stability.
     """
 
-    def __init__(self, env, hidden_dim=128, lr_actor=1e-4, lr_critic=1e-3, gamma=0.99, tau=0.01):
+    def __init__(self, env, hidden_dim=128, actor_lr=1e-4, critic_lr=1e-3, gamma=0.99, tau=0.01):
         self.env = env
         self.N = env.N
         self.state_dim = env.state_dim
@@ -47,8 +47,8 @@ class SelfCoordinatedMADDPG:
             self.target_actors.append(target_actor)
             self.target_critics.append(target_critic)
 
-            self.actor_optimizers.append(optim.Adam(actor.parameters(), lr=lr_actor))
-            self.critic_optimizers.append(optim.Adam(critic.parameters(), lr=lr_critic))
+            self.actor_optimizers.append(optim.Adam(actor.parameters(), lr=actor_lr))
+            self.critic_optimizers.append(optim.Adam(critic.parameters(), lr=critic_lr))
 
     # --- Normalization utilities ---
     def _update_state_stats(self, states):
